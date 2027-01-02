@@ -318,30 +318,72 @@ def poner(objeto, nombre, valor):
 
 
 def ajustar_rendimiento():
-    gb = memoria_gb()
-    nivel = 0 if gb < 6.5 else (1 if gb < 10 else 2)
+    # Modo ligero para todos los equipos
     sistema = bpy.context.preferences.system
-    poner(sistema, "viewport_aa", ("OFF", "FXAA", "5")[nivel])
-    poner(sistema, "anisotropic_filter", ("FILTER_0", "FILTER_2", "FILTER_4")[nivel])
-    poner(sistema, "gl_texture_limit", ("CLAMP_1024", "CLAMP_2048", "CLAMP_4096")[nivel])
-    poner(bpy.context.preferences.edit, "undo_steps", (16, 24, 32)[nivel])
+    poner(sistema, "viewport_aa", "OFF")
+    poner(sistema, "anisotropic_filter", "FILTER_0")
+    poner(sistema, "gl_texture_limit",
+          "CLAMP_1024" if memoria_gb() < 10 else "CLAMP_2048")
+    poner(bpy.context.preferences.edit, "undo_steps", 16)
+    poner(bpy.context.preferences.edit, "undo_memory_limit", 256)
     for escena in bpy.data.scenes:
-        poner(escena.eevee, "taa_samples", (4, 8, 16)[nivel])
+        poner(escena.eevee, "taa_samples", 4)
 
 
-def ajustar_pantalla():
+def ajustar_interfaz():
+    # Solo la primera vez, para respetar lo que cambie cada persona
+    marca = os.path.join(bpy.utils.user_resource("CONFIG", create=True),
+                         "nova3d_interfaz_v3")
     ventanas = bpy.context.window_manager.windows
-    if ventanas:
-        vertical = ventanas[0].height > ventanas[0].width
-        if vertical != estado.get("vertical"):
-            estado["vertical"] = vertical
-            poner(bpy.context.preferences.view, "ui_scale", 0.85 if vertical else 1.1)
-    return 2.0
+    if os.path.exists(marca) or not ventanas:
+        return
+    vista = bpy.context.preferences.view
+    vertical = ventanas[0].height > ventanas[0].width
+    poner(vista, "ui_scale", 0.72 if vertical else 0.85)
+    if os.path.exists("/system/fonts/Roboto-Regular.ttf"):
+        poner(vista, "font_path_ui", "/system/fonts/Roboto-Regular.ttf")
+    open(marca, "w").close()
 
 
 def arrancar_ajustes():
     ajustar_rendimiento()
-    bpy.app.timers.register(ajustar_pantalla, persistent=True)
+    ajustar_interfaz()
 
 
 bpy.app.timers.register(arrancar_ajustes, first_interval=0.5)
+
+
+# --- Acerca de Nova3D ---
+class N3D_OT_acerca(bpy.types.Operator):
+    bl_idname = "nova3d.acerca"
+    bl_label = "Acerca de Nova3D"
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_popup(self, width=320)
+
+    def execute(self, context):
+        return {"FINISHED"}
+
+    def draw(self, context):
+        col = self.layout.column()
+        col.template_icon(icon_value=iconos["nova"].icon_id, scale=6)
+        col.label(text="Nova3D")
+        col.label(text="Basado en Blender " + bpy.app.version_string)
+        col.label(text="Proyecto no oficial, software libre (GPL)")
+        for texto, url in (
+                ("Codigo de Nova3D", "https://github.com/jose67company-design/Nova3D"),
+                ("Licencia", "https://www.gnu.org/licenses/gpl-3.0.html"),
+                ("Creditos de Blender", "https://www.blender.org/about/credits/")):
+            col.operator("wm.url_open", text=texto).url = url
+
+
+def menu_nova(self, context):
+    layout = self.layout
+    layout.operator("wm.splash", text="Pantalla de bienvenida")
+    layout.operator("nova3d.acerca")
+    layout.separator()
+    layout.menu("TOPBAR_MT_blender_system", text="Sistema")
+
+
+bpy.utils.register_class(N3D_OT_acerca)
+bpy.types.TOPBAR_MT_blender.draw = menu_nova
