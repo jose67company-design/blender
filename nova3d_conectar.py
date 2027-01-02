@@ -299,3 +299,55 @@ def menus_nova(self, context):
 
 
 bpy.types.TOPBAR_MT_editor_menus.draw = menus_nova
+
+
+# --- Ajuste automatico segun el dispositivo ---
+def memoria_gb():
+    try:
+        with open("/proc/meminfo") as f:
+            return int(f.readline().split()[1]) / 1024 / 1024
+    except (OSError, ValueError, IndexError):
+        return 4
+
+
+def poner(objeto, nombre, valor):
+    try:
+        setattr(objeto, nombre, valor)
+    except (AttributeError, TypeError, ValueError):
+        pass
+
+
+def ajustar_rendimiento():
+    # Modo ligero para todos los equipos
+    sistema = bpy.context.preferences.system
+    poner(sistema, "viewport_aa", "OFF")
+    poner(sistema, "anisotropic_filter", "FILTER_0")
+    poner(sistema, "gl_texture_limit",
+          "CLAMP_1024" if memoria_gb() < 10 else "CLAMP_2048")
+    poner(bpy.context.preferences.edit, "undo_steps", 16)
+    poner(bpy.context.preferences.edit, "undo_memory_limit", 256)
+    for escena in bpy.data.scenes:
+        poner(escena.eevee, "taa_samples", 4)
+
+
+def ajustar_interfaz():
+    # Solo la primera vez, para respetar lo que cambie cada persona
+    marca = os.path.join(bpy.utils.user_resource("CONFIG", create=True),
+                         "nova3d_interfaz_v2")
+    ventanas = bpy.context.window_manager.windows
+    if os.path.exists(marca) or not ventanas:
+        return
+    vista = bpy.context.preferences.view
+    vertical = ventanas[0].height > ventanas[0].width
+    poner(vista, "ui_scale", 0.85 if vertical else 1.0)
+    if os.path.exists("/system/fonts/Roboto-Regular.ttf"):
+        poner(vista, "font_path_ui", "/system/fonts/Roboto-Regular.ttf")
+    open(marca, "w").close()
+
+
+def arrancar_ajustes():
+    ajustar_rendimiento()
+    ajustar_interfaz()
+
+
+bpy.app.timers.register(arrancar_ajustes, first_interval=0.5)
